@@ -12,7 +12,6 @@ echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Inputing Path To Media Folder" >> "${LOG
 while true; do
     echo ""
     read -ep "Input Path To Media Folder: " MEDIA_FOLDER_PATH
-    echo ""
 
     # CHECK IF PATH IS VALID
     if [ -d "${MEDIA_FOLDER_PATH}" ] && [ -x "${MEDIA_FOLDER_PATH}" ]; then
@@ -27,6 +26,8 @@ while true; do
     fi
 done
 
+echo ""
+
 echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Path To Media Folder Is ${MEDIA_FOLDER_PATH}" >> "${LOG_FILE_DETAIL}"
 
 # LOOP THROUGH ALL VIDEO FILES (MKV, MP4, AVI)
@@ -39,8 +40,8 @@ while IFS= read -r -d '' VIDEO_PATH; do
 
     # CHECK IF FILE IS IN LOG_FILE
     echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Checking LOG_FILE For ${VIDEO}" >> "${LOG_FILE_DETAIL}"
-    if grep -q "^${VIDEO} - " "${LOG_FILE}" 2>/dev/null; then
-        STATUS=$(grep "^${VIDEO} - " "${LOG_FILE}" | sed 's/.*- //')
+    if grep -Fq "${VIDEO} - " "${LOG_FILE}" 2>/dev/null; then
+        STATUS=$(grep -F "${VIDEO} - " "${LOG_FILE}" | sed 's/.*- //')
 
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Status In Log File Is ${STATUS}" >> "${LOG_FILE_DETAIL}"
 
@@ -50,7 +51,7 @@ while IFS= read -r -d '' VIDEO_PATH; do
             echo "========================================"
             echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Skipping (Previously OK) For ${VIDEO}" >> "${LOG_FILE_DETAIL}"
             echo "========================================" >> "${LOG_FILE_DETAIL}"
-            continue
+           continue
         fi
 
         # IF FILE IS CORRUPTED RECHECK IT
@@ -71,14 +72,16 @@ while IFS= read -r -d '' VIDEO_PATH; do
 
     rm "${TEMP_ERROR}"
 
-    CORRUPT_PATTERN="error|invalid|corrupt|missing|partial|drop|decode|fail"
-    CORRUPT_PATTERN+="|non-monoton|discontinu|reference|conceal|overread|overflow"
-    CORRUPT_PATTERN+="|damaged|broken|illegal|mismatch"
+	CORRUPT_PATTERN="corrupt|damaged|broken|overread|overflow|illegal"
+	CORRUPT_PATTERN+="|invalid data found|error while decoding|partial file"
+	CORRUPT_PATTERN+="|concealing.*error|reference.*missing"
 
     # REMOVE OLD ENTRY OF MEDIA IN LOG_FILE
-    if grep -q "^${VIDEO} - " "${LOG_FILE}" 2>/dev/null; then
+    if grep -Fq "${VIDEO} - " "${LOG_FILE}" 2>/dev/null; then
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Removing Old Entry In LOG_FILE For ${VIDEO}" >> "${LOG_FILE_DETAIL}"
-        sed -i "/^${VIDEO} - /d" "${LOG_FILE}"
+        TEMP_LOG_FILE=$(mktemp)
+        grep -Fv "${VIDEO} - " "${LOG_FILE}" > "${TEMP_LOG_FILE}"
+        mv "${TEMP_LOG_FILE}" "${LOG_FILE}"
     fi
 
     # HANDLE IF CORRUPTION WAS FOUND
@@ -100,10 +103,8 @@ while IFS= read -r -d '' VIDEO_PATH; do
     echo "========================================" >> "${LOG_FILE_DETAIL}"
 done < <(find "${MEDIA_FOLDER_PATH}" -type f \( -name "*.mkv" -o -name "*.mp4" -o -name "*.avi" \) -print0)
 
-echo "================================================================================" >> "${LOG_FILE_DETAIL}"
-
 # CLEAN UP REPETITIVE ERROR MESSAGES TO NOT CLOG LOG_FILE_DETAIL
-echo "Cleaning Up ${LOG_FILE_DETAIL}" | tee -a "${LOG_FILE_DETAIL}"
+echo "Cleaning Up ${LOG_FILE_DETAIL} By Removing Repeating Lines" | tee -a "${LOG_FILE_DETAIL}"
 TEMP_LOG=$(mktemp)
 awk '
 BEGIN {
