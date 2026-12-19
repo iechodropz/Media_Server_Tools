@@ -26,9 +26,10 @@ set -euo pipefail
 #   -h, --help               Show this help text
 #
 # ALREADY-STRIPPED FILES
-#   Every file that finishes successfully gets its relative path written to:
-#       ~/logs/strip_subtitles_done.list
-#   On the next run, any file whose relative path is already in that list is
+#   Every file that finishes successfully gets its parent folder + file name
+#   (e.g. "Avatar (2009)/Avatar.mkv") written to:
+#       ~/logs/logs_strip_subtitles.log
+#   On the next run, any file whose entry is already in that list is
 #   skipped automatically, so you can re-run this script on the same folder
 #   over and over without re-stripping movies you already handled.
 #   Use --force to ignore this list and process everything again.
@@ -43,7 +44,6 @@ cleanup() {
         find "${SRC_DIR}" -type f -name "*.tmp_nosubs.*" -delete 2>/dev/null
     fi
 
-    echo "================================================================================" >> "${LOG_FILE}"
     echo "================================================================================" >> "${LOG_FILE_DETAIL}"
 }
 
@@ -58,10 +58,8 @@ LOG_DIR="${HOME}/logs"
 mkdir -p "${LOG_DIR}"
 LOG_FILE_DETAIL="${LOG_DIR}/logs_detail_strip_subtitles.log"
 LOG_FILE="${LOG_DIR}/logs_strip_subtitles.log"
-DONE_FILE="${LOG_DIR}/strip_subtitles_done.list"
 touch "${LOG_FILE_DETAIL}"
 touch "${LOG_FILE}"
-touch "${DONE_FILE}"
 
 echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Running ${SCRIPT_NAME}..." >> "${LOG_FILE_DETAIL}"
 
@@ -102,7 +100,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         -o|--output)
             if [[ $# -lt 2 ]]; then
-                echo "Error: $1 requires a directory" | tee -a "${LOG_FILE}"
+                echo "Error: $1 requires a directory"
                 echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (Error) $1 requires a directory" >> "${LOG_FILE_DETAIL}"
                 exit 1
             fi
@@ -112,24 +110,24 @@ while [[ $# -gt 0 ]]; do
             ;;
         --overwrite-original)
             OVERWRITE_ORIGINAL=true
-            echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): OVERWRITE_ORIGINAL Is true" >> "${LOG_FILE_DETAIL}"
+            echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) OVERWRITE_ORIGINAL Is true" >> "${LOG_FILE_DETAIL}"
             shift
             ;;
         --delete-external-subs)
             DELETE_EXTERNAL_SUBS=true
-            echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): DELETE_EXTERNAL_SUBS Is true" >> "${LOG_FILE_DETAIL}"
+            echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) DELETE_EXTERNAL_SUBS Is true" >> "${LOG_FILE_DETAIL}"
             shift
             ;;
         --force)
             FORCE=true
-            echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): FORCE Is true" >> "${LOG_FILE_DETAIL}"
+            echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) FORCE Is true" >> "${LOG_FILE_DETAIL}"
             shift
             ;;
         -h|--help)
             print_help
             ;;
         *)
-            echo Error: "Unknown option: ${1}" | tee -a "${LOG_FILE}"
+            echo Error: "Unknown option: ${1}"
             echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (ERROR) Unknown option: ${1}" >> "${LOG_FILE_DETAIL}"
             exit 1
             ;;
@@ -137,14 +135,14 @@ while [[ $# -gt 0 ]]; do
 done
 
 while [[ ! -d "$SRC_DIR" ]]; do
-    echo "Warning: '${SRC_DIR}' is not a valid directory." | tee -a "${LOG_FILE}"
+    echo "Warning: '${SRC_DIR}' is not a valid directory."
     echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (WARNING) '${SRC_DIR}' is not a valid directory." >> "${LOG_FILE_DETAIL}"
 
     read -r -p "Enter a valid source directory: " SRC_DIR
 done
 
 if ! command -v ffmpeg &> /dev/null; then
-    echo "Error: ffmpeg is not installed. Install it first (e.g. sudo apt install ffmpeg)"| tee -a "${LOG_FILE}"
+    echo "Error: ffmpeg is not installed. Install it first (e.g. sudo apt install ffmpeg)"
     echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (ERROR) ffmpeg is not installed." >> "${LOG_FILE_DETAIL}"
     exit 1
 fi
@@ -167,19 +165,19 @@ if [[ "${OVERWRITE_ORIGINAL}" == false ]]; then
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Output Directory Already Exists (${OUT_DIR})" >> "${LOG_FILE_DETAIL}"
     else
         mkdir -p "${OUT_DIR}"
-        echo "Created output directory: ${OUT_DIR}" | tee -a "${LOG_FILE}"
-        echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Created Output Directory (${OUT_DIR})" >> "${LOG_FILE_DETAIL}"
+        echo "Created output directory: ${OUT_DIR}"
+        echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Created Output Directory (${OUT_DIR})" >> "${LOG_FILE_DETAIL}"
     fi
 fi
 
 
 if [[ "${OVERWRITE_ORIGINAL}" == true ]]; then
-    echo "Warning: --overwrite-original will overwrite your original files"| tee -a "${LOG_FILE}"
+    echo "Warning: --overwrite-original will overwrite your original files"
     echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (WARNING): --overwrite-original will overwrite your original files" >> "${LOG_FILE_DETAIL}"
     read -r -p "Type 'yes' to continue: " CONFIRM
     echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) ${CONFIRM}" >> "${LOG_FILE_DETAIL}"
     if [[ "${CONFIRM}" != "yes" ]]; then
-        echo "Aborted" | tee -a "${LOG_FILE}"
+        echo "Aborted"
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Aborted" >> "${LOG_FILE_DETAIL}"
         exit 1
     fi
@@ -216,7 +214,7 @@ if [[ -n "${OUT_DIR}" ]]; then
     FIND_EXCLUDE+=(-not -path "${OUT_DIR}/*")
 fi
 
-echo "========================================" | tee -a "${LOG_FILE}"
+echo "========================================"
 echo "========================================" >> "${LOG_FILE_DETAIL}"
 
 # READ UNTIL YOU ENCOUNTER A NULL CHARACTER INSTEAD OF A NEWLINE.
@@ -224,33 +222,38 @@ while IFS= read -r -d '' file; do
     # SRC_DIR="/Videos" ---> file="/Videos/Movies/Avatar.mkv" ---> rel_path="Movies/Avatar.mkv"
     rel_path="${file#$SRC_DIR/}"
 
-    # CHECK IF THIS FILE'S RELATIVE PATH IS ALREADY RECORDED IN THE DONE FILE.
+
+    # KEY FOR THE DONE LIST: PARENT FOLDER + FILE NAME
+    # EXAMPLE: "Avatar (2009)/Avatar.mkv"
+    log_key="$(basename "$(dirname "$file")")/$(basename "$file")"
+
+    # CHECK IF THE FILE ALREADY EXISTS IN THE LOG_FILE.
     # -F = TREAT THE SEARCH TERM AS A PLAIN STRING, NOT A REGEX.
     # -x = MATCH THE WHOLE LINE EXACTLY, NOT JUST A PART OF IT.
     # -q = STAY QUIET, WE ONLY CARE ABOUT THE EXIT CODE (FOUND OR NOT).
-    if [[ "${FORCE}" == false ]] && grep -Fxq "${rel_path}" "${DONE_FILE}" 2>/dev/null; then
+    if [[ "${FORCE}" == false ]] && grep -Fxq "${log_key}" "${LOG_FILE}" 2>/dev/null; then
         SKIP_COUNT=$((SKIP_COUNT + 1))
-        echo "Skipping (already stripped): $rel_path" | tee -a "${LOG_FILE}"
+        echo "Skipping (already stripped): $rel_path"
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Skipping (Already Stripped): $rel_path" >> "${LOG_FILE_DETAIL}"
-        echo "========================================" | tee -a "${LOG_FILE}"
+        echo "========================================"
 		echo "========================================" >> "${LOG_FILE_DETAIL}"
         continue
     fi
 
     FILE_COUNT=$((FILE_COUNT + 1))
 
-    echo "Processing... ($FILE_COUNT): $rel_path" | tee -a "${LOG_FILE}"
+    echo "Processing... ($FILE_COUNT): $rel_path"
     echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Processing... ($FILE_COUNT): $rel_path" >> "${LOG_FILE_DETAIL}"
 
     if [[ "${OVERWRITE_ORIGINAL}" == true ]]; then
         tmp_file="${file}.tmp_nosubs.${file##*.}"
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Creating Temp File (${tmp_file})" >> "${LOG_FILE_DETAIL}"
         if ffmpeg -y -nostdin -loglevel warning -i "$file" -map 0 -sn -c copy "${tmp_file}" 2>>"${LOG_FILE_DETAIL}" && mv -f "${tmp_file}" "${file}"; then
-            echo "Subtitles removed (overwritten original)." | tee -a "${LOG_FILE}"
+            echo "Subtitles removed (overwritten original)."
             echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Subtitles removed (overwritten original)" >> "${LOG_FILE_DETAIL}"
-            echo "${rel_path}" >> "${DONE_FILE}"
+            echo "${log_key}" >> "${LOG_FILE}"
         else
-            echo "Error: Failed to process ${file}" | tee -a "${LOG_FILE}"
+            echo "Error: Failed to process ${file}"
             echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (ERROR) Failed To Process ${file}" >> "${LOG_FILE_DETAIL}"
             rm -f "${tmp_file}"
             echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Deleted Temp File (${tmp_file})" >> "${LOG_FILE_DETAIL}"
@@ -259,15 +262,15 @@ while IFS= read -r -d '' file; do
     else
         out_file="${OUT_DIR}/${rel_path}"
         mkdir -p "$(dirname "${out_file}")"
-        echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Created Output File (${out_file})" >> "${LOG_FILE_DETAIL}"
+        echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Created Output File Where The Clean Copy Will Be Saved To (${out_file})" >> "${LOG_FILE_DETAIL}"
 
         if ffmpeg -y -nostdin -loglevel warning -i "$file" -map 0 -sn -c copy "${out_file}" 2>>"${LOG_FILE_DETAIL}"; then
             chmod --reference="$file" "${out_file}"
             chown --reference="$file" "${out_file}"
 
-            echo "Saved clean copy to: ${out_file}" | tee -a "${LOG_FILE}"
+            echo "Saved clean copy to: ${out_file}"
             echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Saved Clean Copy To ${out_file}" >> "${LOG_FILE_DETAIL}"
-            echo "${rel_path}" >> "${DONE_FILE}"
+            echo "${log_key}" >> "${LOG_FILE}"
         else
             echo "Error: Failed to process ${file}"
             echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (ERROR) Failed To Process ${file}" >> "${LOG_FILE_DETAIL}"
@@ -275,7 +278,7 @@ while IFS= read -r -d '' file; do
         fi
     fi
 
-    echo "========================================" | tee -a "${LOG_FILE}"
+    echo "========================================"
     echo "========================================" >> "${LOG_FILE_DETAIL}"
 
 done < <(find "${SRC_DIR}" -type f "${FIND_EXCLUDE[@]}" \( "${MEDIA_FIND_ARGS[@]}" \) -print0)
@@ -283,28 +286,28 @@ done < <(find "${SRC_DIR}" -type f "${FIND_EXCLUDE[@]}" \( "${MEDIA_FIND_ARGS[@]
 # DELETE EXTERNAL SUBTITLE FILES
 if [[ "${DELETE_EXTERNAL_SUBS}" == true ]]; then
     echo "========================================"
-    echo "Deleting external subtitle files..." | tee -a "${LOG_FILE}"
+    echo "Deleting external subtitle files..."
     echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Deleting External Subtitle Files..." >> "${LOG_FILE_DETAIL}"
-    echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Subtitle Extensions Are ${SUBTITLE_EXTENSIONS}" >> "${LOG_FILE_DETAIL}"
+    echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Subtitle Extensions Are (${SUBTITLE_EXTENSIONS[*]})" >> "${LOG_FILE_DETAIL}"
 
     read -r -a SUB_FIND_ARGS <<< "$(build_find_expr SUBTITLE_EXTENSIONS)"
 
     SUB_COUNT=0
     while IFS= read -r -d '' subfile; do
         rm -f "${subfile}"
-        echo "Deleted: ${subfile}" | tee -a "${LOG_FILE}"
+        echo "Deleted: ${subfile}"
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Deleted (${subfile})" >> "${LOG_FILE_DETAIL}"
         SUB_COUNT=$((SUB_COUNT + 1))
     done < <(find "${SRC_DIR}" -type f "${FIND_EXCLUDE[@]}" \( "${SUB_FIND_ARGS[@]}" \) -print0)
 
-    echo "Deleted ${SUB_COUNT} external subtitle file(s)" | tee -a "${LOG_FILE}"
+    echo "Deleted ${SUB_COUNT} external subtitle file(s)"
     echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Deleted ${SUB_COUNT} external subtitle file(s)" >> "${LOG_FILE_DETAIL}"
 fi
 
-echo "Done" | tee -a "${LOG_FILE}"
-echo "Media files processed: ${FILE_COUNT}" | tee -a "${LOG_FILE}"
+echo "Done"
+echo "Media files processed: ${FILE_COUNT}"
 echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Media Files Processed Is ${FILE_COUNT}" >> "${LOG_FILE_DETAIL}"
-echo "Media files skipped (already stripped): ${SKIP_COUNT}" | tee -a "${LOG_FILE}"
+echo "Media files skipped (already stripped): ${SKIP_COUNT}"
 echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Media Files Skipped Is ${SKIP_COUNT}" >> "${LOG_FILE_DETAIL}"
-echo "Media files failures: ${FAIL_COUNT}" | tee -a "${LOG_FILE}"
+echo "Media files failures: ${FAIL_COUNT}"
 echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): (INFO) Media Files Failures Is ${FAIL_COUNT}" >> "${LOG_FILE_DETAIL}"
