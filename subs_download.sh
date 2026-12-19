@@ -5,7 +5,6 @@ mkdir -p "/home/${USER}/logs"
 touch "/home/${USER}/logs/logs_detail_subs_download.log"
 touch "/home/${USER}/logs/logs_subs_download.log"
 LOG_FILE_DETAIL="/home/${USER}/logs/logs_detail_subs_download.log"
-LOG_FILE="/home/${USER}/logs/logs_subs_download.log"
 
 # ASK USER FOR MOVIE OR SHOW
 echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Selecting Movie Or Show" >> "${LOG_FILE_DETAIL}"
@@ -89,17 +88,29 @@ while true; do
     esac
 done
 
-echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Subtitle Language And Code Selected Are ${LANGUAGE_NAME} ${LANGUAGE_CODE}" >> "${LOG_FILE_DETAIL}"
+echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Subtitle Language And Code Selected Are(${LANGUAGE_NAME} ${LANGUAGE_CODE})" >> "${LOG_FILE_DETAIL}"
+
+# SET CREDENTIALS FILE PATH
+CREDENTIALS_DIR="/home/${USER}/.config/subs_download"
+CREDENTIALS_FILE="${CREDENTIALS_DIR}/credentials"
+
+# LOAD SAVED CREDENTIALS IF THEY EXIST
+if [ -f "${CREDENTIALS_FILE}" ]; then
+    echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Loading Saved OpenSubtitles Credentials From ${CREDENTIALS_FILE}" >> "${LOG_FILE_DETAIL}"
+    # shellcheck source=/dev/null
+    source "${CREDENTIALS_FILE}"
+fi
 
 # ASK FOR CREDENTIALS AND IF VALID GET BEARER_TOKEN
 echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Validating OpenSubtitles Credentials" >> "${LOG_FILE_DETAIL}"
 while true; do
-    echo ""
-    read -rp "Enter OpenSubtitles API KEY: " API_KEY
-
-    echo ""
-    read -rp "Enter OpenSubtitles Username: " OPENSUBTITLES_USERNAME
-    read -rsp "Enter OpenSubtitles Password: " OPENSUBTITLES_PASSWORD
+    if [ -z "${API_KEY}" ] || [ -z "${OPENSUBTITLES_USERNAME}" ] || [ -z "${OPENSUBTITLES_PASSWORD}" ]; then
+        echo ""
+        [ -z "${API_KEY}" ] && read -rp "Enter OpenSubtitles API KEY: " API_KEY
+        echo ""
+        [ -z "${OPENSUBTITLES_USERNAME}" ] && read -rp "Enter OpenSubtitles Username: " OPENSUBTITLES_USERNAME
+        [ -z "${OPENSUBTITLES_PASSWORD}" ] && read -rsp "Enter OpenSubtitles Password: " OPENSUBTITLES_PASSWORD
+    fi
 
     echo ""
     echo ""
@@ -132,6 +143,12 @@ while true; do
             echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Error Invalid Or Missing Credentials For ${OPENSUBTITLES_USERNAME}" >> "${LOG_FILE_DETAIL}"
             echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Error Status Is ${LOGIN_RESPONSE_STATUS} - ${LOGIN_RESPONSE_MESSAGE}" >> "${LOG_FILE_DETAIL}"
             echo "========================================" >> "${LOG_FILE_DETAIL}"
+
+            # CLEAR CREDENTIALS SO THE NEXT LOOP ITERATION RE-PROMPTS INSTEAD OF REUSING BAD VALUES
+            unset API_KEY OPENSUBTITLES_USERNAME OPENSUBTITLES_PASSWORD
+
+            # REMOVE SAVED CREDENTIALS FILE TO PREVENT IT FROM AUTOMATICALLY LOADING BAD CREDENTIALS AGAIN THE NEXT TIME IT RUNS
+            [ -f "${CREDENTIALS_FILE}" ] && rm -f "${CREDENTIALS_FILE}"
         else
             echo ""
             echo "Error"
@@ -149,6 +166,22 @@ while true; do
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Credentials Validated For ${OPENSUBTITLES_USERNAME}" >> "${LOG_FILE_DETAIL}"
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Allowed Downloads Are ${ALLOWED_DOWNLOADS}" >> "${LOG_FILE_DETAIL}"
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Bearer Token Is ${BEARER_TOKEN}" >> "${LOG_FILE_DETAIL}"
+
+        # SAVE VALIDATED CREDENTIALS FOR NEXT RUN (OWNER-ONLY PERMISSIONS)
+        mkdir -p "${CREDENTIALS_DIR}"
+        chmod 700 "${CREDENTIALS_DIR}"
+        ( 
+            umask 077
+            cat > "${CREDENTIALS_FILE}" <<EOF
+                API_KEY="${API_KEY}"
+                OPENSUBTITLES_USERNAME="${OPENSUBTITLES_USERNAME}"
+                OPENSUBTITLES_PASSWORD="${OPENSUBTITLES_PASSWORD}"
+            EOF
+        )
+        # MAKE SURE THE FILE IS LOCKED IN CASE THE CREDENTIALS_FILE ALREADY EXISTS
+        chmod 600 "${CREDENTIALS_FILE}"
+        echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Credentials Saved To ${CREDENTIALS_FILE}" >> "${LOG_FILE_DETAIL}"
+
         break
     fi
 done
@@ -395,8 +428,8 @@ while IFS= read -r -d '' VIDEO_PATH; do
     BASE="${VIDEO%.*}"
 
     if [ -f "${BASE}.${LANGUAGE_CODE}.srt" ]; then
-        echo "Skipping (Already Downloaded): ${VIDEO}" | tee -a "${LOG_FILE}"
-        echo "========================================" | tee -a "${LOG_FILE}"
+        echo "Skipping (Already Downloaded): ${VIDEO}"
+        echo "========================================"
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Skipping (Already Downloaded) For ${VIDEO}" >> "${LOG_FILE_DETAIL}"
         echo "========================================" >> "${LOG_FILE_DETAIL}"
         continue
@@ -423,8 +456,8 @@ while IFS= read -r -d '' VIDEO_PATH; do
             continue
         fi
     else
-        echo "Error Searching For Subtitles: ${VIDEO}" | tee -a "${LOG_FILE}"
-        echo "========================================" | tee -a "${LOG_FILE}"
+        echo "Error Searching For Subtitles: ${VIDEO}"
+        echo "========================================"
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Error Searching For Subtitles For ${VIDEO}" >> "${LOG_FILE_DETAIL}"
         echo "========================================" >> "${LOG_FILE_DETAIL}"
         continue
@@ -434,13 +467,13 @@ while IFS= read -r -d '' VIDEO_PATH; do
 
     # CHECK IF SUBTITLE FILE WAS CREATED
     if [ ! -f "${BASE}.${LANGUAGE_CODE}.srt" ]; then
-        echo "Error Subtitle Not Downloaded: ${VIDEO}" | tee -a "${LOG_FILE}"
-        echo "========================================" | tee -a "${LOG_FILE}"
+        echo "Error Subtitle Not Downloaded: ${VIDEO}"
+        echo "========================================"
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Error Subtitle Not Downloaded For ${VIDEO}" >> "${LOG_FILE_DETAIL}"
         echo "========================================" >> "${LOG_FILE_DETAIL}"
     else
-        echo "Success: ${VIDEO}" | tee -a "${LOG_FILE}"
-        echo "========================================" | tee -a "${LOG_FILE}"
+        echo "Success: ${VIDEO}"
+        echo "========================================"
         echo "$(date '+%Y-%m-%d %H:%M:%S.%3N'): Success For ${VIDEO}" >> "${LOG_FILE_DETAIL}"
         echo "========================================" >> "${LOG_FILE_DETAIL}"
     fi
